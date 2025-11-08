@@ -1,0 +1,147 @@
+<html lang="tr"><head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <style>
+        body, html {
+            margin: 0;
+            padding: 0;
+            height: 100%;
+            background: #000;
+            font-family: Arial, sans-serif;
+            overflow: hidden;
+        }
+        #container {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            height: 100%;
+            color: white;
+        }
+        button {
+            padding: 15px 30px;
+            margin: 10px;
+            font-size: 18px;
+            cursor: pointer;
+            background: #ff4444;
+            color: white;
+            border: none;
+            border-radius: 8px;
+            box-shadow: 0 4px 10px rgba(0,0,0,0.5);
+        }
+        button:hover { background: #ff6666; }
+        button:disabled {
+            background: #666;
+            cursor: not-allowed;
+        }
+        #status {
+            margin-top: 20px;
+            font-size: 20px;
+            min-height: 30px;
+        }
+        video {
+            position: fixed;
+            top: 0; left: 0;
+            width: 100%;
+            height: 100%;
+            object-fit: contain;
+            background: #000;
+            display: none;
+        }
+    </style>
+</head>
+<body>
+    <video id="preview" autoplay="" muted=""></video>
+    <div id="container">
+        <h1>Tam Ekran Ekran Kaydı</h1>
+        <button id="startBtn">Kaydı Başlat (Tam Ekran)</button>
+        <button id="stopBtn" disabled="">Kaydı Durdur</button>
+        <div id="status">Hazır</div>
+    </div>
+
+    <script>
+        let recorder;
+        let stream;
+        let chunks = [];
+
+        const preview = document.getElementById('preview');
+        const startBtn = document.getElementById('startBtn');
+        const stopBtn = document.getElementById('stopBtn');
+        const status = document.getElementById('status');
+
+        startBtn.onclick = async () => {
+            try {
+                // Tam ekran ekran + ses yakalama
+                stream = await navigator.mediaDevices.getDisplayMedia({
+                    video: { mediaSource: "screen" },
+                    audio: true
+                });
+
+                // Önizleme (isteğe bağlı, gizlenebilir)
+                preview.srcObject = stream;
+                preview.style.display = 'block';
+
+                // Kayıtçı oluştur
+                recorder = new MediaRecorder(stream, {
+                    mimeType: MediaRecorder.isTypeSupported('video/webm;codecs=vp9') 
+                        ? 'video/webm;codecs=vp9' 
+                        : 'video/webm'
+                });
+
+                chunks = [];
+                recorder.ondataavailable = e => {
+                    if (e.data.size > 0) chunks.push(e.data);
+                };
+
+                recorder.onstop = () => {
+                    const blob = new Blob(chunks, { type: 'video/webm' });
+                    const url = URL.createObjectURL(blob);
+                    const a = document.createElement('a');
+                    a.href = url;
+                    a.download = `ekran-kaydi-${new Date().toISOString().slice(0,19).replace(/:/g,'-')}.webm`;
+                    a.click();
+                    URL.revokeObjectURL(url);
+                    
+                    // Temizlik
+                    preview.style.display = 'none';
+                    stream.getTracks().forEach(t => t.stop());
+                    status.textContent = 'Kayıt tamamlandı ve indirildi!';
+                };
+
+                recorder.start();
+                startBtn.disabled = true;
+                stopBtn.disabled = false;
+                status.textContent = 'Kayıt devam ediyor... (Durdurmak için butona basın)';
+                
+                // Kullanıcı paylaşımı iptal ederse
+                stream.getVideoTracks()[0].addEventListener('ended', () => {
+                    if (recorder.state === 'recording') recorder.stop();
+                });
+
+            } catch (err) {
+                console.error(err);
+                status.textContent = 'İzin reddedildi veya hata oluştu.';
+                startBtn.disabled = false;
+                stopBtn.disabled = true;
+            }
+        };
+
+        stopBtn.onclick = () => {
+            if (recorder && recorder.state === 'recording') {
+                recorder.stop();
+            }
+            startBtn.disabled = false;
+            stopBtn.disabled = true;
+        };
+
+        // ESC tuşu ile tam ekran çıkışı
+        document.addEventListener('keydown', e => {
+            if (e.key === 'Escape' && recorder && recorder.state === 'recording') {
+                setTimeout(() => {
+                    status.textContent = 'Tam ekran kapatıldı, kayıt devam ediyor...';
+                }, 500);
+            }
+        });
+    </script>
+
+</body></html>
